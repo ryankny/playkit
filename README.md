@@ -4,7 +4,7 @@ A full-featured gambling game engine for Discord bots. Handles game logic, prova
 
 ## Features
 
-- **6 Games**: Blackjack, Roulette, Crash, Mines, Coin Flip, Duels
+- **8 Games**: Blackjack, Roulette, Crash, Mines, Coin Flip, Duels, Slots, Hi-Lo
 - **Provably Fair**: HMAC-SHA256 based verifiable randomness for every game
 - **Session Management**: Stateful games (blackjack, mines) with automatic expiry
 - **Virtual Currency**: Deposits, withdrawals, bets, wins, transfers with transaction history
@@ -199,6 +199,65 @@ console.log(result.winnerPayout); // 980 (1000 pot minus 2% house edge)
 const cancelled = await kit.cancelDuel(duel, 'user123');
 ```
 
+### Slots
+
+Configurable slot machine with weighted symbols and paytable.
+
+```ts
+const result = await kit.playSlots('user123', 100);
+// Default: 3 reels with 7 symbols (cherry, lemon, orange, grape, bell, diamond, seven)
+
+console.log(result.reels);   // [{ name: 'cherry', emoji: '🍒', ... }, ...]
+console.log(result.jackpot); // true if all reels match
+console.log(result.payout);  // calculated from symbol multiplier
+
+// Custom symbols and reels
+import { Slots, PlaykitLogger } from 'playkit';
+const customSlots = new Slots(new PlaykitLogger(false), 0.02, {
+  reels: 4,
+  symbols: [
+    { name: 'star', emoji: '⭐', weight: 50, multiplier: 2 },
+    { name: 'moon', emoji: '🌙', weight: 10, multiplier: 25 },
+  ],
+});
+```
+
+**Default symbol paytable (jackpot = all reels match):**
+| Symbol | Emoji | Weight | Jackpot Multiplier |
+|--------|-------|--------|--------------------|
+| Cherry | 🍒 | 30 | 2x |
+| Lemon | 🍋 | 25 | 3x |
+| Orange | 🍊 | 20 | 5x |
+| Grape | 🍇 | 12 | 10x |
+| Bell | 🔔 | 8 | 20x |
+| Diamond | 💎 | 4 | 50x |
+| Seven | 7️⃣ | 1 | 100x |
+
+Two-of-a-kind on 3+ reels pays 20% of the symbol's jackpot multiplier.
+
+### Hi-Lo
+
+Roll a number and bet whether it lands higher, lower, or exactly on a target. Payout scales with probability.
+
+```ts
+// Default: roll 1-100, target 50
+const result = await kit.playHiLo('user123', 100, 'high');
+console.log(result.roll);    // 1-100
+console.log(result.target);  // 50
+console.log(result.choice);  // 'high'
+
+// Custom target and range
+const result2 = await kit.playHiLo('user123', 100, 'low', 20);
+// Win if roll < 20 → ~5.26x multiplier
+
+// Exact match — high payout
+const result3 = await kit.playHiLo('user123', 50, 'exact', 42);
+// Win if roll === 42 → ~98x multiplier
+
+// Preview multiplier before betting
+const mult = kit.hilo.getMultiplier('high', 75); // odds for rolling > 75
+```
+
 ## Virtual Currency
 
 Playkit manages virtual currency through the `CurrencyManager`. All operations go through your data adapter.
@@ -300,6 +359,8 @@ embeds.minesResultEmbed(result)        // Mines outcome
 embeds.coinFlipResultEmbed(result)     // Coin flip result
 embeds.duelEmbed(state)                // Duel waiting/ready state
 embeds.duelResultEmbed(result)         // Duel outcome
+embeds.slotsResultEmbed(result)        // Slots spin result
+embeds.hiloResultEmbed(result)         // Hi-Lo roll result
 
 // Utility embeds
 embeds.leaderboardEmbed(entries)       // Formatted leaderboard
@@ -316,6 +377,8 @@ components.crashButtons(state, playerId)   // Cash Out, Place Bet
 components.minesButtons(state)             // Cash Out + grid tile buttons
 components.coinFlipButtons()               // Heads, Tails
 components.duelButtons(state, userId)      // Accept, Cancel
+components.slotsButtons()                  // Spin
+components.hiloButtons()                   // High, Low, Exact
 ```
 
 ### Interactive Game Handler
@@ -357,6 +420,55 @@ const result = await kit.playCoinFlip('user123', 100, 'heads');
 // result is a plain CoinFlipResult object
 // Build your own embed, send to any platform, log it, etc.
 ```
+
+### Slash Command Registration
+
+Playkit can auto-generate Discord slash command JSON for all games. Register them with the Discord API in one call.
+
+```ts
+import { PlaykitSlashCommandBuilder } from 'playkit';
+import { REST, Routes } from 'discord.js';
+
+// Generate all commands
+const commands = PlaykitSlashCommandBuilder.generateCommands();
+
+// Register with Discord
+const rest = new REST({ version: '10' }).setToken('YOUR_TOKEN');
+await rest.put(Routes.applicationCommands('YOUR_CLIENT_ID'), { body: commands });
+```
+
+**Customization options:**
+
+```ts
+// Only include specific games
+const commands = PlaykitSlashCommandBuilder.generateCommands({
+  include: ['coinflip', 'slots', 'blackjack', 'balance'],
+});
+
+// Exclude certain commands
+const commands2 = PlaykitSlashCommandBuilder.generateCommands({
+  exclude: ['duel', 'crash'],
+});
+
+// Add a prefix to all command names (e.g. /casino-blackjack)
+const commands3 = PlaykitSlashCommandBuilder.generateCommands({
+  prefix: 'casino-',
+});
+
+// Override descriptions or options
+const commands4 = PlaykitSlashCommandBuilder.generateCommands({
+  overrides: {
+    coinflip: { description: 'Flip a lucky coin!' },
+    slots: { name: 'spin' }, // rename /slots to /spin
+  },
+});
+
+// Inspect raw command configs
+const configs = PlaykitSlashCommandBuilder.getDefaultConfigs();
+```
+
+**Default commands generated:**
+`/blackjack`, `/roulette`, `/coinflip`, `/crash`, `/mines`, `/duel`, `/slots`, `/hilo`, `/balance`, `/deposit`, `/leaderboard`
 
 ## Data Adapters
 
@@ -559,6 +671,32 @@ client.on('interactionCreate', async (interaction) => {
       break;
     }
 
+    case 'slots': {
+      const bet = interaction.options.getInteger('bet')!;
+      try {
+        const result = await kit.playSlots(userId, bet);
+        const embed = embeds.slotsResultEmbed(result);
+        await interaction.reply({ embeds: [embed as any] });
+      } catch (err: any) {
+        await interaction.reply({ content: err.message, ephemeral: true });
+      }
+      break;
+    }
+
+    case 'hilo': {
+      const bet = interaction.options.getInteger('bet')!;
+      const choice = interaction.options.getString('choice') as 'high' | 'low' | 'exact';
+      const target = interaction.options.getInteger('target') ?? undefined;
+      try {
+        const result = await kit.playHiLo(userId, bet, choice, target);
+        const embed = embeds.hiloResultEmbed(result);
+        await interaction.reply({ embeds: [embed as any] });
+      } catch (err: any) {
+        await interaction.reply({ content: err.message, ephemeral: true });
+      }
+      break;
+    }
+
     case 'leaderboard': {
       const top = await kit.leaderboard.getTopWinners(10);
       const embed = embeds.leaderboardEmbed(top, 'Top Winners');
@@ -600,6 +738,10 @@ client.login('YOUR_BOT_TOKEN');
 | `cashOutMines(sessionId)` | Cash out |
 | **Coin Flip** | |
 | `playCoinFlip(playerId, bet, choice)` | Flip a coin |
+| **Slots** | |
+| `playSlots(playerId, bet, clientSeed?)` | Spin the slots |
+| **Hi-Lo** | |
+| `playHiLo(playerId, bet, choice, target?, range?)` | Roll and predict |
 | **Duels** | |
 | `createDuel(challengerId, bet, gameType?)` | Create a duel |
 | `acceptDuel(state, opponentId)` | Accept a duel |

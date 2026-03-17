@@ -11,6 +11,10 @@ import {
   MinesResult,
   CoinFlipChoice,
   CoinFlipResult,
+  SlotsResult,
+  SlotsConfig,
+  HiLoResult,
+  HiLoChoice,
   DuelState,
   DuelResult,
   CurrencyBalance,
@@ -28,6 +32,8 @@ import { Crash } from './games/Crash';
 import { Mines } from './games/Mines';
 import { CoinFlip } from './games/CoinFlip';
 import { Duel } from './games/Duel';
+import { Slots } from './games/Slots';
+import { HiLo } from './games/HiLo';
 import { SessionManager } from './session/SessionManager';
 import { CurrencyManager } from './currency/CurrencyManager';
 import { LeaderboardManager } from './leaderboard/LeaderboardManager';
@@ -54,6 +60,8 @@ export class Playkit {
   public readonly mines: Mines;
   public readonly coinFlip: CoinFlip;
   public readonly duel: Duel;
+  public readonly slots: Slots;
+  public readonly hilo: HiLo;
 
   // Managers
   public readonly sessions: SessionManager;
@@ -84,6 +92,8 @@ export class Playkit {
     this.mines = new Mines(this.logger, this.config.houseEdge);
     this.coinFlip = new CoinFlip(this.logger, this.config.houseEdge);
     this.duel = new Duel(this.logger, this.config.houseEdge);
+    this.slots = new Slots(this.logger, this.config.houseEdge);
+    this.hilo = new HiLo(this.logger, this.config.houseEdge);
 
     // Initialize managers
     this.sessions = new SessionManager(this.config.sessionTimeout, this.logger);
@@ -303,6 +313,43 @@ export class Playkit {
 
     if (result.payout > 0) {
       await this.currency.win(playerId, result.payout, 'coinflip');
+    }
+
+    await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
+    return result;
+  }
+
+  // ─── Slots Shortcuts ──────────────────────────────────────────
+
+  async playSlots(playerId: string, bet: number, clientSeed?: string): Promise<SlotsResult> {
+    await this.currency.bet(playerId, bet, 'slots');
+
+    const result = this.slots.spin(playerId, bet, clientSeed);
+
+    if (result.payout > 0) {
+      await this.currency.win(playerId, result.payout, 'slots');
+    }
+
+    await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
+    return result;
+  }
+
+  // ─── HiLo Shortcuts ─────────────────────────────────────────
+
+  async playHiLo(
+    playerId: string,
+    bet: number,
+    choice: HiLoChoice,
+    target?: number,
+    range?: number,
+    clientSeed?: string,
+  ): Promise<HiLoResult> {
+    await this.currency.bet(playerId, bet, 'hilo');
+
+    const result = this.hilo.roll(playerId, bet, choice, target, range, clientSeed);
+
+    if (result.payout > 0) {
+      await this.currency.win(playerId, result.payout, 'hilo');
     }
 
     await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
