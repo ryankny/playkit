@@ -165,6 +165,44 @@ export class PlaykitComponentBuilder {
     ];
   }
 
+  slotsButtons(): ButtonData[] {
+    return [
+      this.createButton({
+        customId: 'slots_spin',
+        label: 'Spin',
+        style: 'primary',
+        disabled: false,
+        emoji: '🎰',
+      }),
+    ];
+  }
+
+  hiloButtons(): ButtonData[] {
+    return [
+      this.createButton({
+        customId: 'hilo_high',
+        label: 'High',
+        style: 'success',
+        disabled: false,
+        emoji: '⬆️',
+      }),
+      this.createButton({
+        customId: 'hilo_low',
+        label: 'Low',
+        style: 'danger',
+        disabled: false,
+        emoji: '⬇️',
+      }),
+      this.createButton({
+        customId: 'hilo_exact',
+        label: 'Exact',
+        style: 'primary',
+        disabled: false,
+        emoji: '🎯',
+      }),
+    ];
+  }
+
   duelButtons(state: DuelState, userId: string): ButtonData[] {
     const resolved = state.gameState === 'COMPLETED' || state.gameState === 'CANCELLED';
     const isChallenger = userId === state.challenger.id;

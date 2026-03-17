@@ -278,6 +278,36 @@ export interface InteractiveMessage {
   ephemeral: boolean;
 }
 
+// ─── Slots ──────────────────────────────────────────────────────────────────
+
+export interface SlotsSymbol {
+  name: string;
+  emoji: string;
+  weight: number;
+  multiplier: number;
+}
+
+export interface SlotsConfig {
+  reels: number;
+  symbols: SlotsSymbol[];
+}
+
+export interface SlotsResult extends GameResult {
+  reels: SlotsSymbol[];
+  jackpot: boolean;
+}
+
+// ─── HiLo ───────────────────────────────────────────────────────────────────
+
+export type HiLoChoice = 'high' | 'low' | 'exact';
+
+export interface HiLoResult extends GameResult {
+  choice: HiLoChoice;
+  target: number;
+  roll: number;
+  range: number;
+}
+
 // ─── Session ─────────────────────────────────────────────────────────────────
 
 export interface SessionData<T = unknown> {

@@ -13,10 +13,12 @@ import type {
   EmbedData,
   EmbedField,
   GameState,
+  HiLoResult,
   LeaderboardEntry,
   MinesResult,
   MinesState,
   RouletteResult,
+  SlotsResult,
   Transaction,
 } from '../types';
 
@@ -439,6 +441,75 @@ export class PlaykitEmbedBuilder {
       description: `<@${result.winnerId}> wins the duel!`,
       color: this.theme.successColor,
       fields,
+    };
+  }
+
+  slotsResultEmbed(result: SlotsResult): EmbedData {
+    const reelDisplay = result.reels.map(s => s.emoji).join(' | ');
+    const won = result.payout > 0;
+
+    const fields: EmbedField[] = [
+      {
+        name: 'Reels',
+        value: `[ ${reelDisplay} ]`,
+        inline: false,
+      },
+      {
+        name: 'Result',
+        value: result.jackpot
+          ? '🎉 **JACKPOT!** All reels match!'
+          : won
+            ? '✨ Partial match!'
+            : '💨 No match',
+        inline: true,
+      },
+      {
+        name: 'Payout',
+        value: won
+          ? `✅ **${this.formatCurrency(result.payout)}** (${result.multiplier.toFixed(2)}x)`
+          : `❌ Lost **${this.formatCurrency(result.bet)}**`,
+        inline: true,
+      },
+    ];
+
+    return {
+      title: `🎰 Slots - ${result.jackpot ? 'JACKPOT!' : won ? 'WIN!' : 'LOSS'}`,
+      description: `Bet: **${this.formatCurrency(result.bet)}**`,
+      color: result.jackpot ? this.theme.warningColor : won ? this.theme.successColor : this.theme.dangerColor,
+      fields,
+      timestamp: result.timestamp,
+    };
+  }
+
+  hiloResultEmbed(result: HiLoResult): EmbedData {
+    const won = result.payout > 0;
+
+    const fields: EmbedField[] = [
+      {
+        name: 'Your Prediction',
+        value: `**${result.choice.charAt(0).toUpperCase() + result.choice.slice(1)}** (target: ${result.target})`,
+        inline: true,
+      },
+      {
+        name: 'Roll',
+        value: `🎲 **${result.roll}** / ${result.range}`,
+        inline: true,
+      },
+      {
+        name: 'Payout',
+        value: won
+          ? `✅ **${this.formatCurrency(result.payout)}** (${result.multiplier.toFixed(2)}x)`
+          : `❌ Lost **${this.formatCurrency(result.bet)}**`,
+        inline: false,
+      },
+    ];
+
+    return {
+      title: `🎲 Hi-Lo - ${won ? 'WIN!' : 'LOSS'}`,
+      description: `Bet: **${this.formatCurrency(result.bet)}**`,
+      color: won ? this.theme.successColor : this.theme.dangerColor,
+      fields,
+      timestamp: result.timestamp,
     };
   }
 

@@ -11,6 +11,10 @@ import {
   MinesResult,
   CoinFlipChoice,
   CoinFlipResult,
+  SlotsResult,
+  SlotsConfig,
+  HiLoResult,
+  HiLoChoice,
   DuelState,
   DuelResult,
   CurrencyBalance,
@@ -28,11 +32,14 @@ import { Crash } from './games/Crash';
 import { Mines } from './games/Mines';
 import { CoinFlip } from './games/CoinFlip';
 import { Duel } from './games/Duel';
+import { Slots } from './games/Slots';
+import { HiLo } from './games/HiLo';
 import { SessionManager } from './session/SessionManager';
 import { CurrencyManager } from './currency/CurrencyManager';
 import { LeaderboardManager } from './leaderboard/LeaderboardManager';
 import { MemoryAdapter } from './adapters/MemoryAdapter';
 import { SchemaGenerator } from './adapters/SchemaGenerator';
+import { PlaykitEvents } from './events';
 
 const DEFAULT_CONFIG: PlaykitConfig = {
   houseEdge: 0.02,
@@ -54,11 +61,16 @@ export class Playkit {
   public readonly mines: Mines;
   public readonly coinFlip: CoinFlip;
   public readonly duel: Duel;
+  public readonly slots: Slots;
+  public readonly hilo: HiLo;
 
   // Managers
   public readonly sessions: SessionManager;
   public readonly currency: CurrencyManager;
   public readonly leaderboard: LeaderboardManager;
+
+  // Events
+  public readonly events: PlaykitEvents;
 
   // Data adapter
   public readonly adapter: DataAdapter;
@@ -77,6 +89,9 @@ export class Playkit {
     // Use provided adapter or default to in-memory
     this.adapter = adapter || new MemoryAdapter();
 
+    // Initialize event emitter
+    this.events = new PlaykitEvents();
+
     // Initialize game engines
     this.blackjack = new Blackjack(this.logger, this.config.houseEdge);
     this.roulette = new Roulette(this.logger, this.config.houseEdge);
@@ -84,6 +99,8 @@ export class Playkit {
     this.mines = new Mines(this.logger, this.config.houseEdge);
     this.coinFlip = new CoinFlip(this.logger, this.config.houseEdge);
     this.duel = new Duel(this.logger, this.config.houseEdge);
+    this.slots = new Slots(this.logger, this.config.houseEdge);
+    this.hilo = new HiLo(this.logger, this.config.houseEdge);
 
     // Initialize managers
     this.sessions = new SessionManager(this.config.sessionTimeout, this.logger);
@@ -117,6 +134,7 @@ export class Playkit {
 
   async startBlackjack(playerId: string, bet: number, clientSeed?: string): Promise<BlackjackState> {
     await this.currency.bet(playerId, bet, 'blackjack');
+    this.events.emitGameStart('blackjack', playerId, bet);
     const state = this.blackjack.startGame(playerId, bet, clientSeed);
     this.sessions.createSession(playerId, 'blackjack', state);
     this.logger.debug('Blackjack started', { playerId, bet });
@@ -199,6 +217,25 @@ export class Playkit {
     const totalBet = result?.bet ?? state.bet;
     const totalWon = result?.payout ?? 0;
     await this.leaderboard.recordGame(state.playerId, totalBet, totalWon, totalWon > totalBet);
+    if (result) {
+      this.events.emitGameEnd(result);
+    }
+  }
+
+  private _minesStateToResult(state: MinesState, mineHit: boolean): MinesResult {
+    const payout = mineHit ? 0 : Math.floor(state.bet * state.currentMultiplier * 100) / 100;
+    return {
+      gameType: 'mines',
+      playerId: state.playerId,
+      bet: state.bet,
+      payout,
+      multiplier: mineHit ? 0 : state.currentMultiplier,
+      profit: payout - state.bet,
+      provablyFair: null,
+      timestamp: Date.now(),
+      tilesRevealed: state.revealed.length,
+      mineHit,
+    };
   }
 
   // ─── Roulette Shortcuts ────────────────────────────────────────────
@@ -206,6 +243,7 @@ export class Playkit {
   async playRoulette(playerId: string, bets: RouletteBet[], clientSeed?: string): Promise<RouletteResult> {
     const totalBet = bets.reduce((sum, b) => sum + b.amount, 0);
     await this.currency.bet(playerId, totalBet, 'roulette');
+    this.events.emitGameStart('roulette', playerId, totalBet);
 
     const result = this.roulette.spin(playerId, bets, clientSeed);
 
@@ -214,6 +252,7 @@ export class Playkit {
     }
 
     await this.leaderboard.recordGame(playerId, totalBet, result.payout, result.payout > 0);
+    this.events.emitGameEnd(result);
     return result;
   }
 
@@ -249,6 +288,7 @@ export class Playkit {
         result.payout,
         result.payout > 0
       );
+      this.events.emitGameEnd(result);
     }
     return results;
   }
@@ -257,6 +297,7 @@ export class Playkit {
 
   async startMines(playerId: string, bet: number, mineCount: number, gridSize?: number): Promise<MinesState> {
     await this.currency.bet(playerId, bet, 'mines');
+    this.events.emitGameStart('mines', playerId, bet);
     const state = this.mines.startGame(playerId, bet, mineCount, gridSize);
     await this.sessions.createSession(playerId, 'mines', state);
     return state;
@@ -271,6 +312,7 @@ export class Playkit {
     // If result is a MinesResult (mine hit), the game is over
     if ('mineHit' in result) {
       await this.leaderboard.recordGame(result.playerId, result.bet, 0, false);
+      this.events.emitGameEnd(this._minesStateToResult(result, true));
       await this.sessions.endSession(sessionId);
       return result;
     }
@@ -290,6 +332,7 @@ export class Playkit {
     }
 
     await this.leaderboard.recordGame(result.playerId, result.bet, result.payout, result.payout > result.bet);
+    this.events.emitGameEnd(result);
     await this.sessions.endSession(sessionId);
     return result;
   }
@@ -298,6 +341,7 @@ export class Playkit {
 
   async playCoinFlip(playerId: string, bet: number, choice: CoinFlipChoice): Promise<CoinFlipResult> {
     await this.currency.bet(playerId, bet, 'coinflip');
+    this.events.emitGameStart('coinflip', playerId, bet);
 
     const result = this.coinFlip.flip(playerId, bet, choice);
 
@@ -306,6 +350,48 @@ export class Playkit {
     }
 
     await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
+    this.events.emitGameEnd(result);
+    return result;
+  }
+
+  // ─── Slots Shortcuts ──────────────────────────────────────────
+
+  async playSlots(playerId: string, bet: number, clientSeed?: string): Promise<SlotsResult> {
+    await this.currency.bet(playerId, bet, 'slots');
+    this.events.emitGameStart('slots', playerId, bet);
+
+    const result = this.slots.spin(playerId, bet, clientSeed);
+
+    if (result.payout > 0) {
+      await this.currency.win(playerId, result.payout, 'slots');
+    }
+
+    await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
+    this.events.emitGameEnd(result);
+    return result;
+  }
+
+  // ─── HiLo Shortcuts ─────────────────────────────────────────
+
+  async playHiLo(
+    playerId: string,
+    bet: number,
+    choice: HiLoChoice,
+    target?: number,
+    range?: number,
+    clientSeed?: string,
+  ): Promise<HiLoResult> {
+    await this.currency.bet(playerId, bet, 'hilo');
+    this.events.emitGameStart('hilo', playerId, bet);
+
+    const result = this.hilo.roll(playerId, bet, choice, target, range, clientSeed);
+
+    if (result.payout > 0) {
+      await this.currency.win(playerId, result.payout, 'hilo');
+    }
+
+    await this.leaderboard.recordGame(playerId, bet, result.payout, result.payout > 0);
+    this.events.emitGameEnd(result);
     return result;
   }
 
@@ -329,6 +415,7 @@ export class Playkit {
 
     await this.leaderboard.recordGame(result.winnerId, result.gameResult.bet, result.winnerPayout, true);
     await this.leaderboard.recordGame(result.loserId, result.gameResult.bet, 0, false);
+    this.events.emitGameEnd(result.gameResult);
 
     return result;
   }

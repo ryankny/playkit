@@ -2,6 +2,8 @@
 export { Playkit } from './Playkit';
 export { PlaykitLogger } from './logger';
 export { ProvablyFairRNG } from './rng';
+export { PlaykitEvents } from './events';
+export type { PlaykitEventMap, GameStartEvent, GameEndEvent, BigWinEvent, BalanceChangeEvent } from './events';
 
 // Games
 export { BaseGame } from './games/BaseGame';
@@ -11,6 +13,8 @@ export { Crash } from './games/Crash';
 export { Mines } from './games/Mines';
 export { CoinFlip } from './games/CoinFlip';
 export { Duel } from './games/Duel';
+export { Slots } from './games/Slots';
+export { HiLo } from './games/HiLo';
 
 // Managers
 export { SessionManager } from './session/SessionManager';
@@ -25,6 +29,7 @@ export { SchemaGenerator } from './adapters/SchemaGenerator';
 export { PlaykitEmbedBuilder } from './discord/EmbedBuilder';
 export { PlaykitComponentBuilder } from './discord/ComponentBuilder';
 export { PlaykitInteractionHandler } from './discord/InteractionHandler';
+export { PlaykitSlashCommandBuilder } from './discord/SlashCommandBuilder';
 
 // Types
 export type {
@@ -45,6 +50,10 @@ export type {
   MinesState,
   MinesResult,
   CoinFlipResult,
+  SlotsSymbol,
+  SlotsConfig,
+  SlotsResult,
+  HiLoResult,
   DuelParticipant,
   DuelState,
   DuelResult,
@@ -61,4 +70,4 @@ export type {
   SessionData,
 } from './types';
 
-export { GameState, CoinFlipChoice, TransactionType, ButtonStyle } from './types';
+export { GameState, CoinFlipChoice, HiLoChoice, TransactionType, ButtonStyle } from './types';
