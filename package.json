@@ -1,0 +1,48 @@
+{
+  "name": "playkit",
+  "version": "1.0.0",
+  "description": "A full-featured gambling game engine for Discord bots. Includes blackjack, roulette, crash, mines, coin flip, duels, and more.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "discord",
+    "gambling",
+    "games",
+    "blackjack",
+    "roulette",
+    "crash",
+    "mines",
+    "coinflip",
+    "duel",
+    "casino",
+    "bot",
+    "discord-bot",
+    "game-engine"
+  ],
+  "author": "Ryneide",
+  "license": "MIT",
+  "peerDependencies": {
+    "discord.js": ">=14.0.0"
+  },
+  "peerDependenciesMeta": {
+    "discord.js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0",
+    "discord.js": "^14.16.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
