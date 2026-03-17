@@ -13,7 +13,8 @@ A full-featured gambling game engine for Discord bots. Handles game logic, prova
 - **Database Schemas**: Auto-generate tables for PostgreSQL, MySQL, or SQLite
 - **Data Adapter Pattern**: Plug in any persistence layer — ships with an in-memory adapter
 - **Debug Logging**: Toggle detailed logging at runtime
-- **Zero External Dependencies**: Only uses Node.js built-in `crypto` module
+- **Event System**: Subscribe to wins, losses, big wins, and balance changes
+- **Zero External Dependencies**: Only uses Node.js built-in `crypto` and `events` modules
 - **TypeScript**: Full type definitions included
 
 ## Installation
@@ -604,6 +605,54 @@ kit.setDebug(true);
 // Clean up when shutting down
 kit.dispose();
 ```
+
+## Event System
+
+Playkit emits typed events for game outcomes, making it easy to build features like win announcements, logging, or analytics without polling.
+
+```ts
+const kit = new Playkit();
+
+// React to any game win
+kit.events.on('win', (result) => {
+  console.log(`${result.playerId} won ${result.payout} on ${result.gameType}!`);
+});
+
+// React to losses
+kit.events.on('loss', (result) => {
+  console.log(`${result.playerId} lost ${result.bet} on ${result.gameType}`);
+});
+
+// Big win alerts (default threshold: 10x multiplier)
+kit.events.on('bigWin', ({ result, threshold }) => {
+  channel.send(`🎉 <@${result.playerId}> hit a **${result.multiplier}x** win on ${result.gameType}!`);
+});
+
+// Track when any game starts
+kit.events.on('gameStart', ({ gameType, playerId, bet }) => {
+  console.log(`${playerId} started ${gameType} with ${bet}`);
+});
+
+// Track all game completions
+kit.events.on('gameEnd', ({ result }) => {
+  analytics.track('game_completed', result);
+});
+
+// Adjust the big win threshold
+kit.events.bigWinThreshold = 5; // now triggers at 5x or higher
+```
+
+**Available events:**
+
+| Event | Payload | When |
+|-------|---------|------|
+| `gameStart` | `{ gameType, playerId, bet, timestamp }` | Any game begins |
+| `gameEnd` | `{ result: GameResult }` | Any game completes |
+| `win` | `GameResult` | Player wins (payout > 0) |
+| `loss` | `GameResult` | Player loses (payout = 0) |
+| `bigWin` | `{ result: GameResult, threshold }` | Win multiplier >= threshold |
+
+Events fire from all `kit.play*` / `kit.start*` / `kit.resolve*` methods automatically.
 
 ## Using Individual Game Engines
 

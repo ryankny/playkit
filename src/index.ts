@@ -2,6 +2,8 @@
 export { Playkit } from './Playkit';
 export { PlaykitLogger } from './logger';
 export { ProvablyFairRNG } from './rng';
+export { PlaykitEvents } from './events';
+export type { PlaykitEventMap, GameStartEvent, GameEndEvent, BigWinEvent, BalanceChangeEvent } from './events';
 
 // Games
 export { BaseGame } from './games/BaseGame';
